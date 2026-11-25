@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Earth Oddities — Interactive Viewer</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #04030b;
+    color: #f4f1ea;
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  canvas#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: none;
+  }
+  canvas#radar {
+    position: fixed;
+    left: 26px;
+    bottom: 18px;
+    width: 112px;
+    height: 112px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .cockpit-svg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .led-bar {
+    position: fixed;
+    top: 10px;
+    left: 25%;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+  }
+  .led-tag {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.28em;
+    color: #e84e1b;
+    background: rgba(24, 10, 12, 0.88);
+    border: 1.5px solid #b84418;
+    padding: 2px 9px 2px 12px;
+  }
+  .led-num {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #f4a242;
+    background: rgba(22, 26, 40, 0.86);
+    border: 1.5px solid #b55d18;
+    padding: 2px 9px;
+  }
+
+  .cockpit-switches {
+    position: fixed;
+    top: 10px;
+    right: 18px;
+    z-index: 20;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .sw {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #f0a448;
+    background: rgba(26, 30, 46, 0.9);
+    border: 1.5px solid #b86018;
+    padding: 3px 8px;
+    cursor: pointer;
+    text-decoration: none;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .sw:hover {
+    background: rgba(128, 62, 16, 0.94);
+    border-color: #ffad42;
+    color: #fff6e6;
+  }
+
+  .monitor {
+    position: fixed;
+    right: 36px;
+    bottom: 24px;
+    width: min(390px, calc(100vw - 170px));
+    height: 112px;
+    z-index: 20;
+    background: rgba(11, 10, 22, 0.74);
+    border: 2px solid #d46e1a;
+    box-shadow:
+      inset 0 0 0 2px rgba(40, 20, 8, 0.9),
+      inset 0 0 0 4px rgba(224, 122, 32, 0.55);
+    clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px);
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 16px;
+  }
+  .monitor-empty {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .mon-intro-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 14.5px;
+    font-weight: 700;
+    font-style: italic;
+    color: #f6ead4;
+  }
+  .mon-intro-sub {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: #d99b52;
+    line-height: 1.4;
+  }
+  .monitor-content {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 100%;
+  }
+  .monitor-content.show { display: flex; }
+  .monitor-content img {
+    width: 84px;
+    height: 84px;
+    object-fit: cover;
+    border: 1.5px solid #c96c1b;
+    flex-shrink: 0;
+  }
+  .mon-info {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .mon-cat {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #e69238;
+  }
+  .mon-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 14px;
+    font-weight: 700;
+    font-style: italic;
+    color: #f7f4ec;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.25;
+  }
+  .mon-meta {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 10.5px;
+    color: #b58d63;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .mon-meta a {
+    color: #f5b349;
+    text-decoration: none;
+    font-weight: 700;
+  }
+  .mon-meta a:hover { text-decoration: underline; }
+
+  .prompt-hint {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -95px);
+    z-index: 18;
+    text-align: center;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+  }
+  .prompt-hint-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(26px, 4vw, 44px);
+    font-weight: 700;
+    font-style: italic;
+    color: #ffffff;
+    text-shadow: 0 3px 16px rgba(0, 0, 0, 0.95);
+    margin-bottom: 6px;
+  }
+  .prompt-hint-sub {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(244, 174, 82, 0.92);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  }
+  .prompt-hint.hidden { opacity: 0; }
+
+  .bezel-credit {
+    position: fixed;
+    left: 50%;
+    bottom: 6px;
+    transform: translateX(-50%);
+    z-index: 20;
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(235, 165, 86, 0.72);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .log-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(4, 3, 10, 0.78);
+    padding: 24px;
+  }
+  .log-overlay.open { display: flex; }
+  .log-panel {
+    width: min(720px, 100%);
+    max-height: 82vh;
+    overflow-y: auto;
+    background: rgba(14, 10, 18, 0.96);
+    border: 2px solid #c96c1b;
+    box-shadow: inset 0 0 0 3px rgba(62, 30, 8, 0.9);
+    padding: 20px 24px;
+  }
+  .log-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid #6e3710;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .log-title {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 22px;
+    font-style: italic;
+    color: #f6ead4;
+  }
+  .log-stats {
+    font-family: ui-monospace, "Courier New", monospace;
+    font-size: 12px;
+    color: #e6953a;
+    letter-spacing: 0.08em;
+  }
+  .log-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .log-card {
+    display: block;
+    text-decoration: none;
+    color: #f0e8da;
+    border: 1px solid #6b3610;
+    background: rgba(24, 16, 12, 0.85);
+  }
+  .log-card:hover { border-color: #f4a442; }
+  .log-card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; }
+  .log-card span {
+    display: block;
+    padding: 5px 6px;
+    font-size: 11px;
+    font-family: Georgia, serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<canvas id="radar" width="224" height="224"></canvas>
+
+<svg class="cockpit-svg" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="bronzeTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6e3a12" />
+      <stop offset="45%" stop-color="#9c5318" />
+      <stop offset="100%" stop-color="#582c0d" />
+    </linearGradient>
+    <linearGradient id="amberRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d4721c" />
+      <stop offset="50%" stop-color="#f29b38" />
+      <stop offset="100%" stop-color="#a85212" />
+    </linearGradient>
+    <linearGradient id="greenGauge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#196b28" />
+      <stop offset="100%" stop-color="#3bc954" />
+    </linearGradient>
+  </defs>
+
+  <path fill="url(#bronzeTop)" fill-rule="evenodd" d="
+    M 0,0 L 1600,0 L 1600,900 L 0,900 Z
+    M 230,72 L 1060,34 L 1465,130 L 1568,310 L 1568,690 L 1475,856 L 235,856 L 44,680 L 44,240 Z
+  " />
+
+  <!-- Authentic SSBM Melee slate-navy recessed corner armor panels with copper-orange trim -->
+  <polygon points="0,0 240,0 185,68 0,185" fill="#23293d" stroke="#d4721c" stroke-width="3.5" />
+  <polygon points="1600,0 1350,0 1455,112 1600,235" fill="#23293d" stroke="#d4721c" stroke-width="3.5" />
+  <polygon points="0,900 0,680 62,720 190,856 260,900" fill="#202538" stroke="#d4721c" stroke-width="3.5" />
+  <polygon points="1600,900 1600,720 1530,760 1465,856 1380,900" fill="#202538" stroke="#d4721c" stroke-width="3.5" />
+
+  <polygon points="1165,18 1380,62 1368,84 1158,40" fill="#142917" stroke="#b35e18" stroke-width="2.5" />
+  <polygon id="speed-bar-fill" points="1165,18 1220,29 1212,51 1158,40" fill="url(#greenGauge)" />
+
+  <polygon points="230,72 1060,34 1465,130 1568,310 1568,690 1475,856 235,856 44,680 44,240"
+           fill="none" stroke="url(#amberRim)" stroke-width="5" />
+  <polygon points="236,80 1058,42 1458,136 1559,313 1559,686 1469,848 240,848 53,676 53,244"
+           fill="none" stroke="rgba(255, 178, 78, 0.35)" stroke-width="1.5" />
+
+  <line x1="185" y1="68" x2="230" y2="72" stroke="#d97a22" stroke-width="3" />
+  <line x1="1455" y1="112" x2="1465" y2="130" stroke="#d97a22" stroke-width="3" />
+  <line x1="62" y1="720" x2="44" y2="680" stroke="#d97a22" stroke-width="3" />
+  <line x1="1530" y1="760" x2="1568" y2="690" stroke="#d97a22" stroke-width="3" />
+</svg>
+
+<div class="led-bar">
+  <span class="led-tag">EARTH ODDITIES</span>
+  <span class="led-num" id="hud-hits">HIT 000 / 474</span>
+  <span class="led-num" id="hud-speed">SPD 1.00x</span>
+</div>
+
+<div class="cockpit-switches">
+  <button class="sw" id="btn-bgm">BGM ON</button>
+  <button class="sw" id="btn-sfx">SFX ON</button>
+  <button class="sw" id="btn-pause">Log / Pause</button>
+  <button class="sw" id="btn-shuffle">Shuffle</button>
+  <a class="sw" href="./">Gallery</a>
+</div>
+
+<div class="prompt-hint" id="prompt-hint">
+  <div class="prompt-hint-title">Earth Oddities</div>
+  <div class="prompt-hint-sub">474 Curated Satellite &amp; Aerial Finds · Inspired by Super Smash Bros. Melee · Click / Space to Tag · Scroll for Speed</div>
+</div>
+
+<div class="bezel-credit">Inspired by Super Smash Bros. Melee Credits</div>
+
+<div class="monitor" id="monitor">
+  <div class="monitor-empty" id="mon-empty">
+    <div class="mon-intro-title">Earth Oddities Dataset</div>
+    <div class="mon-intro-sub">474 unusual features seen from above.<br/>Shoot any target to highlight &amp; inspect it here.</div>
+  </div>
+  <div class="monitor-content" id="mon-content">
+    <img id="mon-img" src="" alt="" />
+    <div class="mon-info">
+      <div class="mon-cat" id="mon-cat"></div>
+      <div class="mon-title" id="mon-title"></div>
+      <div class="mon-meta">
+        <span id="mon-coords"></span>
+        <a id="mon-link" href="./" target="_blank">INSPECT ↗</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="log-overlay" id="log-overlay">
+  <div class="log-panel">
+    <div class="log-head">
+      <h2 class="log-title">Tagged Oddities Log</h2>
+      <div class="log-stats" id="log-stats"></div>
+      <div style="display:flex;gap:6px;">
+        <button class="sw" id="btn-resume">Resume</button>
+        <button class="sw" id="btn-log-shuffle">Shuffle</button>
+        <a class="sw" href="./">Full Gallery</a>
+      </div>
+    </div>
+    <div class="log-grid" id="log-grid"></div>
+  </div>
+</div>
+
+<div id="yt-bgm-host" style="position:fixed;left:-10px;bottom:-10px;width:1px;height:1px;opacity:0.01;pointer-events:none;overflow:hidden;"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d", { alpha: false });
+const rCanvas = document.getElementById("radar");
+const rCtx = rCanvas.getContext("2d");
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+// Pre-rendered offscreen nebula sprites (zero per-frame gradient allocation!)
+function makeNebulaSprite(rgbaInner) {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 128;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, rgbaInner);
+  grad.addColorStop(1, "rgba(6, 5, 18, 0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return c;
+}
+const NEB_SPRITES = [
+  makeNebulaSprite("rgba(94, 56, 198, 0.36)"),
+  makeNebulaSprite("rgba(48, 74, 205, 0.34)"),
+  makeNebulaSprite("rgba(142, 62, 182, 0.26)")
+];
+
+// 3D Vector Math
+const vAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vScale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vCross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0]
+];
+const vNorm = a => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+// Sweeping 3D orbital fly-around path skimming dramatically over, under, and past the monolith
+function flightPos(u) {
+  return [
+    Math.cos(u) * 46 + Math.sin(u * 2.0) * 15,
+    Math.sin(u * 1.5) * 24 + Math.cos(u * 0.75) * 9,
+    Math.sin(u) * 46 - Math.cos(u * 2.0) * 13
+  ];
+}
+
+function buildCamera(u, aimNx, aimNy) {
+  const pos = flightPos(u);
+  const ahead = flightPos(u + 0.18);
+  const farAhead = flightPos(u + 0.45);
+  // Look along the sweeping curve, pulled gently toward the monolith at origin
+  const target = [
+    ahead[0] * 0.66 + farAhead[0] * 0.12,
+    ahead[1] * 0.66 + farAhead[1] * 0.12,
+    ahead[2] * 0.66 + farAhead[2] * 0.12
+  ];
+  let fwd = vNorm(vSub(target, pos));
+  const bank = Math.sin(u * 2.0) * 0.38 + Math.cos(u * 1.5) * 0.18;
+  const worldUp = [Math.sin(bank) * 0.56, Math.cos(bank), Math.sin(bank) * 0.24];
+  let right = vNorm(vCross(fwd, worldUp));
+  let up = vNorm(vCross(right, fwd));
+  // Subtle turret micro-look toward reticle so aiming feels alive in 3D space
+  if (aimNx || aimNy) {
+    fwd = vNorm(vAdd(vAdd(fwd, vScale(right, aimNx * 0.085)), vScale(up, -aimNy * 0.065)));
+    right = vNorm(vCross(fwd, up));
+    up = vNorm(vCross(right, fwd));
+  }
+  return { pos, fwd, right, up };
+}
+
+function worldToScreen(pt, cam) {
+  const rel0 = pt[0] - cam.pos[0];
+  const rel1 = pt[1] - cam.pos[1];
+  const rel2 = pt[2] - cam.pos[2];
+  const cz = rel0 * cam.fwd[0] + rel1 * cam.fwd[1] + rel2 * cam.fwd[2];
+  if (cz <= 1.2) return null;
+  const cx = rel0 * cam.right[0] + rel1 * cam.right[1] + rel2 * cam.right[2];
+  const cy = rel0 * cam.up[0] + rel1 * cam.up[1] + rel2 * cam.up[2];
+  const s = (Math.min(W, H) * 0.88) / cz;
+  return { sx: W * 0.5 + cx * s, sy: H * 0.5 - cy * s, cz, s };
+}
+
+// Low-poly GameCube 3D Smash-Ball-style gridded monolith (lean polygon count!)
+const MONOLITH_R = 24;
+const MONOLITH_THICK = 6.5;
+const MONOLITH_QUADS = [];
+const MONOLITH_GRID = [];
+
+function buildMonolithMesh() {
+  const xCut0 = -8.2, xCut1 = -2.6;
+  const yCut0 = -7.2, yCut1 = -3.6;
+  const quadrants = [
+    { xMin: -MONOLITH_R, xMax: xCut0, yMin: yCut1, yMax: MONOLITH_R },
+    { xMin: xCut1, xMax: MONOLITH_R, yMin: yCut1, yMax: MONOLITH_R },
+    { xMin: -MONOLITH_R, xMax: xCut0, yMin: -MONOLITH_R, yMax: yCut0 },
+    { xMin: xCut1, xMax: MONOLITH_R, yMin: -MONOLITH_R, yMax: yCut0 }
+  ];
+
+  for (const q of quadrants) {
+    const pts = [];
+    const N = 22; // authentic low-poly GameCube facet count
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const x = Math.cos(a) * MONOLITH_R;
+      const y = Math.sin(a) * MONOLITH_R;
+      if (x >= q.xMin - 0.01 && x <= q.xMax + 0.01 && y >= q.yMin - 0.01 && y <= q.yMax + 0.01) {
+        pts.push([x, y]);
+      }
+    }
+    for (const [cx, cy] of [[q.xMin, q.yMin], [q.xMax, q.yMin], [q.xMax, q.yMax], [q.xMin, q.yMax]]) {
+      if (Math.hypot(cx, cy) <= MONOLITH_R) pts.push([cx, cy]);
+    }
+    for (const xv of [q.xMin, q.xMax]) {
+      const rem = MONOLITH_R * MONOLITH_R - xv * xv;
+      if (rem >= 0) {
+        const yv = Math.sqrt(rem);
+        for (const sy of [-yv, yv]) {
+          if (sy >= q.yMin - 0.01 && sy <= q.yMax + 0.01) pts.push([xv, sy]);
+        }
+      }
+    }
+    for (const yv of [q.yMin, q.yMax]) {
+      const rem = MONOLITH_R * MONOLITH_R - yv * yv;
+      if (rem >= 0) {
+        const xv = Math.sqrt(rem);
+        for (const sx of [-xv, xv]) {
+          if (sx >= q.xMin - 0.01 && sx <= q.xMax + 0.01) pts.push([sx, yv]);
+        }
+      }
+    }
+    if (pts.length < 3) continue;
+    let cx = 0, cy = 0;
+    for (const p of pts) { cx += p[0]; cy += p[1]; }
+    cx /= pts.length; cy /= pts.length;
+    pts.sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+
+    const hz = MONOLITH_THICK * 0.5;
+    MONOLITH_QUADS.push({ verts: pts.map(p => [p[0], p[1], hz]), kind: "face" });
+    MONOLITH_QUADS.push({ verts: pts.map(p => [p[0], p[1], -hz]).reverse(), kind: "face" });
+
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.8) continue;
+      MONOLITH_QUADS.push({
+        verts: [[a[0], a[1], hz], [b[0], b[1], hz], [b[0], b[1], -hz], [a[0], a[1], -hz]],
+        kind: "side"
+      });
+    }
+
+    const gStep = 4.6;
+    for (const zFace of [hz + 0.04, -hz - 0.04]) {
+      for (let gx = Math.ceil(q.xMin / gStep) * gStep; gx <= q.xMax; gx += gStep) {
+        const rem = MONOLITH_R * MONOLITH_R - gx * gx;
+        if (rem <= 0) continue;
+        const ym = Math.sqrt(rem);
+        const y0 = Math.max(q.yMin, -ym), y1 = Math.min(q.yMax, ym);
+        if (y1 - y0 > 0.6) MONOLITH_GRID.push([[gx, y0, zFace], [gx, y1, zFace]]);
+      }
+      for (let gy = Math.ceil(q.yMin / gStep) * gStep; gy <= q.yMax; gy += gStep) {
+        const rem = MONOLITH_R * MONOLITH_R - gy * gy;
+        if (rem <= 0) continue;
+        const xm = Math.sqrt(rem);
+        const x0 = Math.max(q.xMin, -xm), x1 = Math.min(q.xMax, xm);
+        if (x1 - x0 > 0.6) MONOLITH_GRID.push([[x0, gy, zFace], [x1, gy, zFace]]);
+      }
+    }
+  }
+}
+buildMonolithMesh();
+
+function rotMonolithPt(p, cy, sy, cx, sx) {
+  const x1 = p[0] * cy + p[2] * sy;
+  const z1 = -p[0] * sy + p[2] * cy;
+  return [x1, p[1] * cx - z1 * sx, p[1] * sx + z1 * cx];
+}
+
+// Retro Web Audio SFX + Official YouTube IFrame Player BGM (video 5tE4BCbS1mo on loop)
+const YT_VIDEO_ID = "5tE4BCbS1mo";
+let audioCtx = null;
+let sfxOn = true;
+let bgmOn = true;
+let audioUnlocked = false;
+let ytPlayer = null;
+let ytReady = false;
+let ytWantsPlay = false;
+
+window.onYouTubeIframeAPIReady = function () {
+  if (typeof YT === "undefined" || !YT.Player) return;
+  ytPlayer = new YT.Player("yt-bgm-host", {
+    width: "200",
+    height: "200",
+    videoId: YT_VIDEO_ID,
+    playerVars: {
+      autoplay: 0,
+      controls: 0,
+      disablekb: 1,
+      fs: 0,
+      modestbranding: 1,
+      playsinline: 1,
+      rel: 0,
+      loop: 1,
+      playlist: YT_VIDEO_ID,
+      origin: location.origin
+    },
+    events: {
+      onReady: () => {
+        ytReady = true;
+        try { ytPlayer.setVolume(70); } catch (_) {}
+        if (ytWantsPlay && bgmOn && !paused) {
+          try { ytPlayer.unMute(); ytPlayer.playVideo(); } catch (_) {}
+        }
+      },
+      onStateChange: e => {
+        if (e.data === YT.PlayerState.ENDED && bgmOn && !paused) {
+          try { ytPlayer.seekTo(0, true); ytPlayer.playVideo(); } catch (_) {}
+        }
+      }
+    }
+  });
+};
+
+function getAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+  } catch (_) {}
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state !== "running") {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function startBgm() {
+  if (!bgmOn) return;
+  ytWantsPlay = true;
+  if (ytReady && ytPlayer && !paused) {
+    try {
+      ytPlayer.unMute();
+      ytPlayer.playVideo();
+    } catch (_) {}
+  }
+}
+
+function syncBgmPlayback() {
+  const shouldPlay = bgmOn && !paused && ytWantsPlay;
+  if (ytReady && ytPlayer) {
+    try {
+      if (shouldPlay) { ytPlayer.unMute(); ytPlayer.playVideo(); }
+      else ytPlayer.pauseVideo();
+    } catch (_) {}
+  }
+}
+
+function unlockMobileAudio() {
+  const ac = getAudio();
+  if (ac && !audioUnlocked) {
+    audioUnlocked = true;
+    try {
+      const buf = ac.createBuffer(1, 1, 22050);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.connect(ac.destination);
+      src.start(0);
+    } catch (_) {}
+  }
+  if (bgmOn) startBgm();
+}
+
+function playShot() {
+  if (!sfxOn) return;
+  const ac = getAudio();
+  if (!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(920, t);
+  o.frequency.exponentialRampToValueAtTime(210, t + 0.085);
+  g.gain.setValueAtTime(0.14, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  o.connect(g); g.connect(ac.destination);
+  o.start(t); o.stop(t + 0.095);
+}
+function playHighlight(isNew) {
+  if (!sfxOn) return;
+  const ac = getAudio();
+  if (!ac) return;
+  const t = ac.currentTime;
+  (isNew ? [587.33, 880, 1174.66] : [660, 880]).forEach((f, idx) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(f, t + idx * 0.025);
+    g.gain.setValueAtTime(0.14, t + idx * 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.025 + 0.15);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t + idx * 0.025); o.stop(t + idx * 0.025 + 0.16);
+  });
+}
+
+// Bake each oddity card (image + rigid serif category & caption) ONCE to an offscreen sprite!
+// Zero text layout, zero shadowBlur, zero re-wrapping in the 60fps loop!
+const SPRITE_W = 280;
+const SPRITE_H = 310;
+const spriteCache = new Map();
+
+function wrapLines(g, text, maxW, maxLines) {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (g.measureText(test).width > maxW && line) {
+      lines.push(line);
+      line = w;
+      if (lines.length === maxLines - 1) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
+    lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + "…";
+  }
+  return lines;
+}
+
+function bakeCardSprite(item, img, highlighted) {
+  const c = document.createElement("canvas");
+  c.width = SPRITE_W;
+  c.height = SPRITE_H;
+  const g = c.getContext("2d");
+
+  const imgW = 200;
+  const imgX = (SPRITE_W - imgW) * 0.5;
+  const imgY = 14;
+
+  if (highlighted) {
+    // Soft amber halo baked ONCE (no per-frame shadowBlur!)
+    g.fillStyle = "rgba(255, 168, 48, 0.24)";
+    g.fillRect(imgX - 8, imgY - 8, imgW + 16, imgW + 16);
+  }
+
+  if (img && img.complete && img.naturalWidth > 0) {
+    g.drawImage(img, imgX, imgY, imgW, imgW);
+  } else {
+    g.fillStyle = "#141222";
+    g.fillRect(imgX, imgY, imgW, imgW);
+  }
+
+  if (highlighted) {
+    g.fillStyle = "rgba(255, 205, 96, 0.16)";
+    g.fillRect(imgX, imgY, imgW, imgW);
+  }
+
+  g.strokeStyle = highlighted ? "#ffd25c" : "rgba(218, 146, 68, 0.55)";
+  g.lineWidth = highlighted ? 3.5 : 1.5;
+  g.strokeRect(imgX, imgY, imgW, imgW);
+
+  // Rigid classic Melee serif typography baked directly below image
+  const cx = SPRITE_W * 0.5;
+  const baseY = imgY + imgW + 10;
+  g.textAlign = "center";
+  g.textBaseline = "top";
+
+  const catText = item.category.replace(/_/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+  g.font = 'italic 700 14px Georgia, "Times New Roman", serif';
+  g.fillStyle = "#000000";
+  g.fillText(catText, cx + 1.5, baseY + 1.5);
+  g.fillStyle = highlighted ? "#ffe28a" : "#e6d4ba";
+  g.fillText(catText, cx, baseY);
+
+  g.font = '700 19px Georgia, "Times New Roman", serif';
+  const lines = wrapLines(g, item.title, SPRITE_W - 18, 2);
+  lines.forEach((ln, i) => {
+    const ly = baseY + 19 + i * 22;
+    g.fillStyle = "#000000";
+    g.fillText(ln, cx + 1.5, ly + 1.5);
+    g.fillStyle = highlighted ? "#fff3bf" : "#ffffff";
+    g.fillText(ln, cx, ly);
+  });
+
+  return c;
+}
+
+function getCardSprites(item) {
+  let entry = spriteCache.get(item.id);
+  if (entry) return entry;
+  const img = new Image();
+  entry = { img, normal: null, hi: null, ready: false };
+  img.onload = () => {
+    entry.normal = bakeCardSprite(item, img, false);
+    entry.hi = bakeCardSprite(item, img, true);
+    entry.ready = true;
+  };
+  img.src = item.preview;
+  spriteCache.set(item.id, entry);
+  return entry;
+}
+
+// State
+let ALL_ITEMS = [];
+let DECK = [];
+let deckIdx = 0;
+let paused = false;
+let hasFiredOnce = false;
+let speedMult = 1.0;
+const MIN_SPEED = 0.15;
+const MAX_SPEED = 4.0;
+
+let hits = 0;
+let shots = 0;
+let taggedList = [];
+let uTrack = 0;
+let monolithAngle = 0;
+let fireCooldown = 0;
+let radarTick = 0;
+
+const aim = { x: W * 0.5, y: H * 0.5, tx: W * 0.5, ty: H * 0.5 };
+const keys = {};
+let mouseDown = false;
+
+// Rich 3D Starfield (480 crisp stars drawn with fast fillRect) + ambient shooting stars
+const worldStars = [];
+const nebulaClouds = [];
+const shootingStars = [];
+for (let i = 0; i < 480; i++) {
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.acos(2 * Math.random() - 1);
+  const rad = 160 + Math.random() * 260;
+  worldStars.push({
+    pos: [rad * Math.sin(ph) * Math.cos(th), rad * Math.cos(ph), rad * Math.sin(ph) * Math.sin(th)],
+    sz: Math.random() < 0.22 ? 2.5 : 1.4,
+    tint: Math.random() < 0.28 ? "#b9c6ff" : Math.random() < 0.2 ? "#e5c2ff" : Math.random() < 0.1 ? "#ffd79a" : "#ffffff"
+  });
+}
+for (let i = 0; i < 14; i++) {
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.acos(2 * Math.random() - 1);
+  const rad = 250;
+  nebulaClouds.push({
+    pos: [rad * Math.sin(ph) * Math.cos(th), rad * Math.cos(ph), rad * Math.sin(ph) * Math.sin(th)],
+    size: 320 + Math.random() * 280,
+    sprite: NEB_SPRITES[i % NEB_SPRITES.length]
+  });
+}
+
+// Sweet-spot density & cinematic constellation spacing along the 3D orbital spline
+const ACTIVE_NODES = [];
+const NODE_COUNT = 16;
+const NODE_U_STEP = 0.145;
+let nextSpawnU = 0.24;
+
+const beams = [];
+const sparks = [];
+const shockwaves = [];
+let lockedNode = null;
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const OFFSETS = [
+  [-11.0,  4.8, -0.06],
+  [ 10.5,  4.4,  0.06],
+  [ -3.5,  6.2, -0.03],
+  [-10.2, -4.0,  0.05],
+  [ 10.0, -3.8, -0.05],
+  [  4.2, -5.0,  0.04],
+  [ -6.8,  0.6, -0.04],
+  [  7.0,  0.8,  0.04]
+];
+let slotCursor = 0;
+
+function spawnNodeAt(uTarget) {
+  if (!DECK.length) return;
+  if (deckIdx >= DECK.length) deckIdx = 0;
+  const item = DECK[deckIdx++];
+  const c = buildCamera(uTarget);
+  const [ox, oy, tilt] = OFFSETS[slotCursor % OFFSETS.length];
+  slotCursor++;
+  const jx = (Math.random() - 0.5) * 1.8;
+  const jy = (Math.random() - 0.5) * 1.4;
+  const worldPos = vAdd(
+    vAdd(c.pos, vScale(c.right, ox + jx)),
+    vScale(c.up, oy + jy)
+  );
+  ACTIVE_NODES.push({
+    u: uTarget,
+    item,
+    sprites: getCardSprites(item),
+    pos: worldPos,
+    tilt: tilt + (Math.random() - 0.5) * 0.03,
+    highlighted: false,
+    flash: 0,
+    _rect: null
+  });
+}
+
+function updateSpeedHud() {
+  document.getElementById("hud-speed").textContent = `SPD ${speedMult.toFixed(2)}x`;
+  const frac = Math.max(0.08, Math.min(1, (speedMult - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)));
+  const x2 = 1165 + (1380 - 1165) * frac;
+  const y2 = 18 + (62 - 18) * frac;
+  const x3 = 1158 + (1368 - 1158) * frac;
+  const y3 = 40 + (84 - 40) * frac;
+  document.getElementById("speed-bar-fill").setAttribute(
+    "points",
+    `1165,18 ${x2.toFixed(1)},${y2.toFixed(1)} ${x3.toFixed(1)},${y3.toFixed(1)} 1158,40`
+  );
+}
+
+function updateHud() {
+  const tot = DECK.length || ALL_ITEMS.length || 474;
+  document.getElementById("hud-hits").textContent = `HIT ${String(hits).padStart(3, "0")} / ${tot}`;
+  updateSpeedHud();
+}
+
+function updateMonitor(item) {
+  document.getElementById("mon-empty").style.display = "none";
+  document.getElementById("mon-content").classList.add("show");
+  document.getElementById("mon-img").src = item.preview;
+  document.getElementById("mon-cat").textContent = `${item.category.replace(/_/g, " ")} · ${item.id}`;
+  document.getElementById("mon-title").textContent = item.title;
+  document.getElementById("mon-coords").textContent = `${item.lat.toFixed(3)}, ${item.lon.toFixed(3)}`;
+  document.getElementById("mon-link").href = `./#${item.id}`;
+}
+
+function fireBeam() {
+  if (paused) return;
+  if (!hasFiredOnce) {
+    hasFiredOnce = true;
+    document.getElementById("prompt-hint").classList.add("hidden");
+  }
+  shots++;
+  playShot();
+
+  beams.push({ x0: W * 0.14, y0: H * 0.94, x1: aim.x, y1: aim.y, life: 0.12 });
+  beams.push({ x0: W * 0.86, y0: H * 0.94, x1: aim.x, y1: aim.y, life: 0.12 });
+
+  const visible = ACTIVE_NODES.filter(n => n._rect).sort((a, b) => a._rect.cz - b._rect.cz);
+  for (const n of visible) {
+    const { sx, sy, hw, hh } = n._rect;
+    if (Math.abs(aim.x - sx) <= hw && Math.abs(aim.y - sy) <= hh) {
+      const isNew = !n.highlighted;
+      n.highlighted = true;
+      n.flash = 1.0;
+      if (isNew) {
+        hits++;
+        taggedList.unshift(n.item);
+        updateHud();
+      }
+      playHighlight(isNew);
+      updateMonitor(n.item);
+      shockwaves.push({ x: sx, y: sy, r: 12, maxR: Math.max(hw, hh) * 1.35, life: 0.32 });
+
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 12) * Math.PI * 2 + Math.random() * 0.25;
+        const spd = 65 + Math.random() * 130;
+        sparks.push({
+          x: aim.x, y: aim.y,
+          vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+          sz: 2.5 + Math.random() * 3,
+          col: i % 2 === 0 ? "#fff6d6" : "#ffae3d",
+          life: 0.34 + Math.random() * 0.18
+        });
+      }
+      break;
+    }
+  }
+}
+
+function drawMonolith3D(cam) {
+  const ay = monolithAngle;
+  const ax = 0.55 + Math.sin(monolithAngle * 0.65) * 0.28;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+
+  const drawList = [];
+  for (let q = 0; q < MONOLITH_QUADS.length; q++) {
+    const poly = MONOLITH_QUADS[q];
+    const proj = [];
+    let czSum = 0;
+    let ok = true;
+    for (let i = 0; i < poly.verts.length; i++) {
+      const p = worldToScreen(rotMonolithPt(poly.verts[i], cy, sy, cx, sx), cam);
+      if (!p) { ok = false; break; }
+      proj.push(p);
+      czSum += p.cz;
+    }
+    if (!ok) continue;
+    drawList.push({ proj, cz: czSum / proj.length, kind: poly.kind });
+  }
+  drawList.sort((a, b) => b.cz - a.cz);
+
+  for (let i = 0; i < drawList.length; i++) {
+    const d = drawList[i];
+    ctx.beginPath();
+    ctx.moveTo(d.proj[0].sx, d.proj[0].sy);
+    for (let j = 1; j < d.proj.length; j++) ctx.lineTo(d.proj[j].sx, d.proj[j].sy);
+    ctx.closePath();
+    if (d.kind === "face") {
+      ctx.fillStyle = "rgba(28, 30, 38, 0.96)";
+      ctx.strokeStyle = "rgba(210, 218, 232, 0.56)";
+      ctx.lineWidth = 1.6;
+    } else {
+      ctx.fillStyle = "rgba(10, 11, 16, 0.98)";
+      ctx.strokeStyle = "rgba(130, 138, 158, 0.32)";
+      ctx.lineWidth = 1;
+    }
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = "rgba(214, 222, 238, 0.52)";
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  for (let i = 0; i < MONOLITH_GRID.length; i++) {
+    const g = MONOLITH_GRID[i];
+    const p1 = worldToScreen(rotMonolithPt(g[0], cy, sy, cx, sx), cam);
+    const p2 = worldToScreen(rotMonolithPt(g[1], cy, sy, cx, sx), cam);
+    if (!p1 || !p2) continue;
+    ctx.moveTo(p1.sx, p1.sy);
+    ctx.lineTo(p2.sx, p2.sy);
+  }
+  ctx.stroke();
+}
+
+function drawNode(n, cam) {
+  const p = worldToScreen(n.pos, cam);
+  if (!p || p.cz > 140) { n._rect = null; return; }
+
+  const pw = 6.2 * p.s;
+  const ph = pw * (SPRITE_H / SPRITE_W);
+  if (pw < 16 || p.sx + pw < -160 || p.sx - pw > W + 160 || p.sy + ph < -160 || p.sy - ph > H + 160) {
+    n._rect = null;
+    return;
+  }
+  n._rect = { sx: p.sx, sy: p.sy, hw: pw * 0.44, hh: ph * 0.44, cz: p.cz };
+
+  const sprite = n.sprites.ready ? (n.highlighted ? n.sprites.hi : n.sprites.normal) : null;
+  if (!sprite) return;
+
+  const alpha = Math.min(1, Math.max(0, (135 - p.cz) / 24)) * Math.min(1, (p.cz - 1.5) / 5);
+  const pop = 1 + n.flash * 0.12;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(p.sx, p.sy);
+  ctx.rotate(n.tilt);
+  ctx.drawImage(sprite, -pw * 0.5 * pop, -ph * 0.5 * pop, pw * pop, ph * pop);
+  if (n.flash > 0.02) {
+    ctx.fillStyle = `rgba(255, 232, 150, ${n.flash * 0.45})`;
+    ctx.fillRect(-pw * 0.36 * pop, -ph * 0.45 * pop, pw * 0.72 * pop, pw * 0.72 * pop);
+  }
+  ctx.restore();
+}
+
+function drawCrosshair() {
+  const cx = aim.x, cy = aim.y;
+  const spanX = Math.min(W * 0.42, 460);
+  const spanY = Math.min(H * 0.34, 240);
+  ctx.strokeStyle = "rgba(214, 108, 24, 0.72)";
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(cx - spanX, cy); ctx.lineTo(cx + spanX, cy);
+  ctx.moveTo(cx, cy - spanY); ctx.lineTo(cx, cy + spanY);
+  for (let d = 24; d <= spanX; d += 22) {
+    const tk = d % 66 === 0 ? 7 : 3.5;
+    ctx.moveTo(cx - d, cy - tk); ctx.lineTo(cx - d, cy + tk);
+    ctx.moveTo(cx + d, cy - tk); ctx.lineTo(cx + d, cy + tk);
+  }
+  for (let d = 22; d <= spanY; d += 22) {
+    const tk = d % 66 === 0 ? 7 : 3.5;
+    ctx.moveTo(cx - tk, cy - d); ctx.lineTo(cx + tk, cy - d);
+    ctx.moveTo(cx - tk, cy + d); ctx.lineTo(cx + tk, cy + d);
+  }
+  ctx.stroke();
+
+  const locked = lockedNode !== null;
+  ctx.strokeStyle = locked ? "#ffd25c" : "rgba(232, 122, 30, 0.92)";
+  ctx.lineWidth = locked ? 2.2 : 1.6;
+  ctx.beginPath(); ctx.arc(cx, cy, locked ? 28 : 32, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, locked ? 14 : 18, 0, Math.PI * 2); ctx.stroke();
+}
+
+function drawRadar(cam) {
+  const R = 48;
+  rCtx.setTransform(2, 0, 0, 2, 0, 0);
+  rCtx.clearRect(0, 0, 112, 112);
+  rCtx.save();
+  rCtx.translate(56, 56);
+  rCtx.fillStyle = "rgba(18, 10, 6, 0.9)";
+  rCtx.strokeStyle = "#c96c1b";
+  rCtx.lineWidth = 3;
+  rCtx.beginPath(); rCtx.arc(0, 0, R, 0, Math.PI * 2); rCtx.fill(); rCtx.stroke();
+
+  rCtx.strokeStyle = "rgba(217, 118, 30, 0.45)";
+  rCtx.lineWidth = 1;
+  rCtx.beginPath();
+  rCtx.arc(0, 0, R * 0.62, 0, Math.PI * 2);
+  rCtx.moveTo(R * 0.28, 0);
+  rCtx.arc(0, 0, R * 0.28, 0, Math.PI * 2);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    rCtx.moveTo(Math.cos(a) * (R - 7), Math.sin(a) * (R - 7));
+    rCtx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+  }
+  rCtx.stroke();
+
+  const sweep = monolithAngle * 3.5;
+  rCtx.strokeStyle = "rgba(244, 164, 66, 0.78)";
+  rCtx.lineWidth = 1.6;
+  rCtx.beginPath();
+  rCtx.moveTo(0, 0);
+  rCtx.lineTo(Math.cos(sweep) * (R - 4), Math.sin(sweep) * (R - 4));
+  rCtx.stroke();
+
+  for (let i = 0; i < ACTIVE_NODES.length; i++) {
+    const n = ACTIVE_NODES[i];
+    const rel = vSub(n.pos, cam.pos);
+    const rxN = vDot(rel, cam.right) / 60;
+    const rzN = -vDot(rel, cam.fwd) / 90;
+    if (rxN * rxN + rzN * rzN > 0.85) continue;
+    rCtx.fillStyle = n.highlighted ? "#fff3a6" : "#d9761e";
+    rCtx.fillRect(rxN * (R - 8) - 2, rzN * (R - 8) - 2, 4, 4);
+  }
+
+  rCtx.fillStyle = "#e07e22";
+  rCtx.font = 'italic 900 13px Georgia, serif';
+  rCtx.textAlign = "center";
+  rCtx.textBaseline = "middle";
+  rCtx.fillText("E", 0, 1);
+  rCtx.restore();
+}
+
+function openLog() {
+  paused = true;
+  syncBgmPlayback();
+  document.getElementById("btn-pause").textContent = "Resume";
+  const acc = shots > 0 ? Math.round((hits / shots) * 100) : 0;
+  document.getElementById("log-stats").textContent =
+    `TAGGED ${hits} / ${DECK.length} · SPEED ${speedMult.toFixed(2)}x · ACCURACY ${acc}%`;
+  document.getElementById("log-grid").innerHTML = taggedList.length
+    ? taggedList.slice(0, 80).map(it => `
+        <a class="log-card" href="./#${it.id}" target="_blank" title="${it.title.replace(/"/g, "&quot;")}">
+          <img src="${it.preview}" loading="lazy" />
+          <span>${it.title}</span>
+        </a>
+      `).join("")
+    : `<div style="grid-column:1/-1;color:#a8825a;font-family:ui-monospace,monospace;font-size:12px;">No oddities highlighted yet — shoot incoming targets with Click or Space!</div>`;
+  document.getElementById("log-overlay").classList.add("open");
+}
+
+function closeLog() {
+  paused = false;
+  syncBgmPlayback();
+  document.getElementById("btn-pause").textContent = "Log / Pause";
+  document.getElementById("log-overlay").classList.remove("open");
+}
+
+function startRun() {
+  if (!ALL_ITEMS.length) return;
+  DECK = shuffle(ALL_ITEMS);
+  deckIdx = 0;
+  slotCursor = 0;
+  ACTIVE_NODES.length = 0;
+  beams.length = 0;
+  sparks.length = 0;
+  taggedList = [];
+  hits = 0;
+  shots = 0;
+  uTrack = 0;
+  nextSpawnU = 0.28;
+  for (let i = 0; i < NODE_COUNT; i++) {
+    spawnNodeAt(nextSpawnU);
+    nextSpawnU += NODE_U_STEP;
+  }
+  closeLog();
+  document.getElementById("mon-empty").style.display = "flex";
+  document.getElementById("mon-content").classList.remove("show");
+  updateHud();
+  setTimeout(() => document.getElementById("prompt-hint").classList.add("hidden"), 5500);
+}
+
+let lastNow = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastNow) / 1000);
+  lastNow = now;
+
+  const ks = 540;
+  if (keys["ArrowLeft"] || keys["KeyA"]) aim.tx -= ks * dt;
+  if (keys["ArrowRight"] || keys["KeyD"]) aim.tx += ks * dt;
+  if (keys["ArrowUp"] || keys["KeyW"]) aim.ty -= ks * dt;
+  if (keys["ArrowDown"] || keys["KeyS"]) aim.ty += ks * dt;
+  aim.tx = Math.max(55, Math.min(W - 55, aim.tx));
+  aim.ty = Math.max(50, Math.min(H - 50, aim.ty));
+  aim.x += (aim.tx - aim.x) * Math.min(1, dt * 18);
+  aim.y += (aim.ty - aim.y) * Math.min(1, dt * 18);
+
+  if (!paused) {
+    // Sweet-spot cinematic orbital speed (scroll wheel scales 0.15x .. 4.0x)
+    uTrack += dt * 0.105 * speedMult;
+    monolithAngle += dt * 0.16 * Math.max(0.4, speedMult * 0.65);
+    fireCooldown -= dt;
+    if ((mouseDown || keys["Space"]) && fireCooldown <= 0) {
+      fireBeam();
+      fireCooldown = 0.16;
+    }
+    while (ACTIVE_NODES.length && ACTIVE_NODES[0].u < uTrack - 0.2) {
+      ACTIVE_NODES.shift();
+    }
+    while (ACTIVE_NODES.length < NODE_COUNT && DECK.length) {
+      spawnNodeAt(nextSpawnU);
+      nextSpawnU += NODE_U_STEP;
+    }
+    for (let i = 0; i < ACTIVE_NODES.length; i++) {
+      if (ACTIVE_NODES[i].flash > 0) ACTIVE_NODES[i].flash = Math.max(0, ACTIVE_NODES[i].flash - dt * 3.5);
+    }
+    // Occasional diagonal cosmic shooting star like in Melee credits
+    if (shootingStars.length < 2 && Math.random() < dt * 0.45) {
+      shootingStars.push({
+        x: Math.random() * W,
+        y: Math.random() * H * 0.65,
+        vx: (Math.random() < 0.5 ? 1 : -1) * (420 + Math.random() * 260),
+        vy: 140 + Math.random() * 160,
+        life: 0.55
+      });
+    }
+  }
+
+  const aimNx = (aim.x - W * 0.5) / (W * 0.5);
+  const aimNy = (aim.y - H * 0.5) / (H * 0.5);
+  const cam = buildCamera(uTrack, aimNx, aimNy);
+
+  ctx.fillStyle = "#0b0920";
+  ctx.fillRect(0, 0, W, H);
+
+  // Fast pre-rendered nebula sprites
+  for (let i = 0; i < nebulaClouds.length; i++) {
+    const nb = nebulaClouds[i];
+    const p = worldToScreen(nb.pos, cam);
+    if (!p) continue;
+    const sz = nb.size * (W / 1200);
+    ctx.drawImage(nb.sprite, p.sx - sz * 0.5, p.sy - sz * 0.5, sz, sz);
+  }
+
+  // Fast fillRect 3D starfield
+  for (let i = 0; i < worldStars.length; i++) {
+    const st = worldStars[i];
+    const p = worldToScreen(st.pos, cam);
+    if (!p || p.sx < 0 || p.sx > W || p.sy < 0 || p.sy > H) continue;
+    ctx.fillStyle = st.tint;
+    ctx.fillRect(p.sx, p.sy, st.sz, st.sz);
+  }
+
+  // Subtle cosmic shooting stars
+  for (let i = shootingStars.length - 1; i >= 0; i--) {
+    const ss = shootingStars[i];
+    if (!paused) { ss.x += ss.vx * dt; ss.y += ss.vy * dt; ss.life -= dt; }
+    if (ss.life <= 0) { shootingStars.splice(i, 1); continue; }
+    ctx.strokeStyle = `rgba(220, 232, 255, ${Math.min(0.65, ss.life * 1.4)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ss.x, ss.y);
+    ctx.lineTo(ss.x - ss.vx * 0.18, ss.y - ss.vy * 0.18);
+    ctx.stroke();
+  }
+
+  // Subtle volumetric core glow behind the monolith
+  const mCenter = worldToScreen([0, 0, 0], cam);
+  if (mCenter) {
+    const gSz = 70 * mCenter.s;
+    ctx.drawImage(NEB_SPRITES[0], mCenter.sx - gSz * 0.5, mCenter.sy - gSz * 0.5, gSz, gSz);
+  }
+
+  drawMonolith3D(cam);
+
+  // Depth-sort & draw pre-baked oddity sprites + detect reticle target lock
+  const sortedNodes = ACTIVE_NODES.map(n => {
+    const rel = vSub(n.pos, cam.pos);
+    return { n, cz: vDot(rel, cam.fwd) };
+  }).sort((a, b) => b.cz - a.cz);
+  lockedNode = null;
+  for (let i = 0; i < sortedNodes.length; i++) {
+    const n = sortedNodes[i].n;
+    drawNode(n, cam);
+    if (n._rect && Math.abs(aim.x - n._rect.sx) <= n._rect.hw && Math.abs(aim.y - n._rect.sy) <= n._rect.hh) {
+      lockedNode = n;
+    }
+  }
+
+  // Expanding golden highlight shockwave rings
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    if (!paused) { sw.life -= dt; sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 11); }
+    if (sw.life <= 0) { shockwaves.splice(i, 1); continue; }
+    ctx.strokeStyle = `rgba(255, 210, 92, ${Math.min(1, sw.life * 3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Converging cockpit lasers (no shadowBlur!)
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const b = beams[i];
+    if (!paused) b.life -= dt;
+    if (b.life <= 0) { beams.splice(i, 1); continue; }
+    const a = Math.min(1, b.life / 0.12);
+    ctx.strokeStyle = `rgba(255, 160, 48, ${a * 0.8})`;
+    ctx.lineWidth = 5 * a;
+    ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 250, 235, ${a})`;
+    ctx.lineWidth = 1.6 * a;
+    ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+  }
+
+  // Fast fillRect highlight sparks
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    if (!paused) {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.life -= dt;
+    }
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.min(1, s.life * 2.2);
+    ctx.fillStyle = s.col;
+    ctx.fillRect(s.x - s.sz * 0.5, s.y - s.sz * 0.5, s.sz, s.sz);
+  }
+  ctx.globalAlpha = 1;
+
+  drawCrosshair();
+
+  // Throttle radar redraw to every 3rd frame (20Hz radar sweep looks authentic & saves CPU)
+  if ((radarTick++ % 3) === 0) drawRadar(cam);
+}
+
+// Unlock mobile/iOS Web Audio on any trusted tap/click/pointer gesture
+window.addEventListener("pointerdown", unlockMobileAudio);
+window.addEventListener("touchend", unlockMobileAudio);
+window.addEventListener("click", unlockMobileAudio);
+
+// Inputs
+window.addEventListener("mousemove", e => { aim.tx = e.clientX; aim.ty = e.clientY; });
+canvas.addEventListener("mousedown", e => {
+  if (e.button !== 0) return;
+  unlockMobileAudio();
+  mouseDown = true;
+  if (fireCooldown <= 0) { fireBeam(); fireCooldown = 0.16; }
+});
+window.addEventListener("mouseup", () => { mouseDown = false; });
+
+window.addEventListener("wheel", e => {
+  if (paused) return;
+  e.preventDefault();
+  const delta = -Math.sign(e.deltaY) * Math.min(0.35, Math.abs(e.deltaY) * 0.0025 + 0.06);
+  speedMult = Math.max(MIN_SPEED, Math.min(MAX_SPEED, speedMult + delta));
+  updateSpeedHud();
+}, { passive: false });
+
+canvas.addEventListener("touchmove", e => {
+  if (!e.touches.length) return;
+  aim.tx = e.touches[0].clientX;
+  aim.ty = e.touches[0].clientY;
+}, { passive: true });
+canvas.addEventListener("touchstart", e => {
+  unlockMobileAudio();
+  if (e.touches.length) {
+    aim.tx = e.touches[0].clientX;
+    aim.ty = e.touches[0].clientY;
+    aim.x = aim.tx;
+    aim.y = aim.ty;
+  }
+  mouseDown = true;
+  fireBeam();
+}, { passive: false });
+canvas.addEventListener("touchend", () => { mouseDown = false; });
+
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (e.code === "Space") startBgm();
+  if (e.code === "KeyP" || e.code === "Escape") { if (paused) closeLog(); else openLog(); }
+  if (e.code === "Space" && !paused) e.preventDefault();
+});
+window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+document.getElementById("btn-pause").onclick = () => paused ? closeLog() : openLog();
+document.getElementById("btn-resume").onclick = () => closeLog();
+document.getElementById("btn-shuffle").onclick = () => startRun();
+document.getElementById("btn-log-shuffle").onclick = () => startRun();
+document.getElementById("btn-bgm").onclick = e => {
+  bgmOn = !bgmOn;
+  e.target.textContent = bgmOn ? "BGM ON" : "BGM OFF";
+  if (bgmOn) startBgm();
+  syncBgmPlayback();
+};
+document.getElementById("btn-sfx").onclick = e => {
+  sfxOn = !sfxOn;
+  e.target.textContent = sfxOn ? "SFX ON" : "SFX OFF";
+};
+
+fetch("data.json")
+  .then(r => r.json())
+  .then(d => {
+    ALL_ITEMS = d.items || [];
+    startRun();
+  });
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

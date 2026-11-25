@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Earth Oddities — Curated Aerial &amp; Satellite Imagery Explorer</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --bg: #0c0e11;
+    --surface: #14171d;
+    --surface-2: #1c2029;
+    --border: #272d38;
+    --text: #eceae4;
+    --muted: #939aa6;
+    --accent: #d9824b;
+    --accent-soft: rgba(217, 130, 75, 0.16);
+    --green: #52c47c;
+    --blue: #6aa9f8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(12, 14, 17, 0.94);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+  }
+  .top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .subtitle a { color: var(--accent); text-decoration: none; }
+  .subtitle a:hover { text-decoration: underline; }
+  .view-switch {
+    display: flex;
+    gap: 6px;
+    background: var(--surface);
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+  .view-btn {
+    background: transparent;
+    color: var(--muted);
+    border: 0;
+    padding: 6px 14px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .view-btn.active {
+    background: var(--accent);
+    color: #140c06;
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  input[type="search"], select {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 13px;
+  }
+  input[type="search"] { width: 250px; }
+  label.toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .stats {
+    margin-left: auto;
+    font-size: 12.5px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .cat-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .cat-pill:hover { border-color: var(--accent); color: var(--text); }
+  .cat-pill.active {
+    background: var(--accent-soft);
+    color: #f6ba92;
+    border-color: var(--accent);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  main {
+    padding: 18px 20px 64px;
+    max-width: 1800px;
+    margin: 0 auto;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 24px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-head:first-child { margin-top: 4px; }
+  .section-head h2 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .section-head span {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+  .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .media {
+    position: relative;
+    background: #060709;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+  }
+  .media.split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    aspect-ratio: 2 / 1;
+  }
+  .media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tag {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: rgba(10, 12, 16, 0.78);
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.14);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .tag.right { left: auto; right: 8px; }
+  .body {
+    padding: 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; }
+  .badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: #c8cdd6;
+    border: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .badge.pool { color: var(--blue); border-color: #264166; background: #121e30; }
+  .badge.lic { color: var(--green); border-color: #224f34; background: #102418; }
+  .title {
+    font-size: 14px;
+    font-weight: 620;
+    color: var(--text);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .desc {
+    font-size: 12.5px;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .meta-row {
+    margin-top: auto;
+    padding-top: 7px;
+    border-top: 1px solid #1f242e;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .meta-row a { color: var(--accent); text-decoration: none; margin-left: 8px; }
+  .meta-row a:hover { text-decoration: underline; }
+
+  /* Map View */
+  #map-wrap {
+    display: none;
+    position: relative;
+    height: calc(100vh - 155px);
+    min-height: 520px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  #map { width: 100%; height: 100%; }
+  .maplibregl-popup-content {
+    background: #14171d !important;
+    color: #eceae4 !important;
+    border: 1px solid #272d38;
+    border-radius: 9px !important;
+    padding: 8px !important;
+    max-width: 240px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6) !important;
+  }
+  .maplibregl-popup-tip { border-top-color: #14171d !important; }
+  .pop-img { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: 6px; display: block; margin-bottom: 6px; }
+  .pop-title { font-size: 12.5px; font-weight: 600; margin-bottom: 2px; }
+  .pop-sub { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* Lightbox */
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 10, 0.9);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal.open { display: flex; }
+  .modal-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    max-width: 1240px;
+    width: 100%;
+    max-height: 92vh;
+    overflow: auto;
+    padding: 18px 20px;
+  }
+  .modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .modal-title { font-size: 18px; font-weight: 680; margin: 0 0 4px; }
+  .modal-sub { font-size: 13px; color: var(--muted); max-width: 780px; }
+  .btn-row { display: flex; gap: 7px; flex-wrap: wrap; }
+  .btn {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 550;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { border-color: var(--accent); color: #fff; }
+  .btn.primary { background: var(--accent); color: #160d06; border-color: var(--accent); font-weight: 650; }
+  .modal-imgs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .panel {
+    background: #07090c;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .panel-cap {
+    padding: 6px 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .panel img { width: 100%; max-height: 60vh; object-fit: contain; display: block; }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--surface-2);
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="top-row">
+    <div class="brand">
+      <h1>Earth Oddities</h1>
+      <span class="subtitle">
+        <span id="hdr-count">474</span> curated open-licensed aerial &amp; satellite oddities ·
+        <a id="hf-link" href="https://huggingface.co/datasets/isaaccorley/earth-oddities" target="_blank">Hugging Face Dataset</a>
+      </span>
+    </div>
+    <div class="view-switch">
+      <button class="view-btn active" id="btn-gallery">Gallery</button>
+      <button class="view-btn" id="btn-map">Globe Map</button>
+      <a class="view-btn" href="melee.html" style="text-decoration:none;display:inline-flex;align-items:center;">Interactive Viewer</a>
+    </div>
+  </div>
+  <div class="controls">
+    <input type="search" id="f-q" placeholder="Search title, description, provider, id..." />
+    <select id="f-pool">
+      <option value="all">All imagery sources</option>
+      <option value="us_naip">US NAIP (359)</option>
+      <option value="s2_global">Global Sentinel-2 (78)</option>
+      <option value="intl_ortho">Intl STAC Orthos (26)</option>
+      <option value="oam">OpenAerialMap (11)</option>
+    </select>
+    <label class="toggle">
+      <input type="checkbox" id="f-grp" checked />
+      Group by category
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="f-s2" checked />
+      Show S2 context side-by-side
+    </label>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div class="cat-bar" id="cat-bar"></div>
+</header>
+
+<main>
+  <div id="gallery-wrap"></div>
+  <div id="map-wrap"><div id="map"></div></div>
+</main>
+
+<div class="modal" id="modal">
+  <div class="modal-card" id="modal-card"></div>
+</div>
+
+<script>
+const CAT_COLORS = {
+  military_defense: "#e06c75",
+  natural_geological: "#56b6c2",
+  aviation: "#61afef",
+  industrial_mining_energy: "#e5c07b",
+  geoglyphs_land_art: "#c678dd",
+  agriculture_land_patterns: "#98c379",
+  transport_infrastructure: "#d19a66",
+  architecture_structures: "#f08c6c",
+  monuments_recreation: "#73d0ff",
+  maritime: "#4fa3e3"
+};
+const POOL_LABELS = {
+  us_naip: "US NAIP",
+  s2_global: "Global S2",
+  intl_ortho: "Intl Ortho",
+  oam: "OAM"
+};
+
+let HF_REPO = "isaaccorley/earth-oddities";
+let ALL_ITEMS = [];
+let FILTERED = [];
+let VIEW = "gallery";
+let MODAL_IDX = -1;
+let MAP = null;
+let MAP_READY = false;
+let POPUP = null;
+
+const state = {
+  q: "",
+  pool: "all",
+  cat: "all",
+  groupByCat: true,
+  showS2: true
+};
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+function mapsUrl(lat, lon) {
+  return `https://www.google.com/maps/@${lat},${lon},17z/data=!3m1!1e3`;
+}
+function earthUrl(lat, lon) {
+  return `https://earth.google.com/web/@${lat},${lon},600a,1200d,35y,0h,0t,0r`;
+}
+function hfFileUrl(relPath) {
+  return `https://huggingface.co/datasets/${HF_REPO}/resolve/main/${relPath}`;
+}
+function catColor(cat) {
+  return CAT_COLORS[cat] || "#d9824b";
+}
+
+function renderCatBar() {
+  const poolItems = state.pool === "all" ? ALL_ITEMS : ALL_ITEMS.filter(x => x.pool === state.pool);
+  const counts = {};
+  for (const x of poolItems) counts[x.category] = (counts[x.category] || 0) + 1;
+  const cats = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  document.getElementById("cat-bar").innerHTML = `
+    <button class="cat-pill ${state.cat === "all" ? "active" : ""}" onclick="setCat('all')">
+      all (${poolItems.length})
+    </button>
+    ${cats.map(([c, n]) => `
+      <button class="cat-pill ${state.cat === c ? "active" : ""}" onclick="setCat('${esc(c)}')">
+        <span class="dot" style="background:${catColor(c)}"></span>
+        ${esc(c)} (${n})
+      </button>
+    `).join("")}
+  `;
+}
+
+function setCat(c) {
+  state.cat = c;
+  const url = new URL(location.href);
+  if (c === "all") url.searchParams.delete("cat");
+  else url.searchParams.set("cat", c);
+  history.replaceState(null, "", url);
+  renderCatBar();
+  applyFilters();
+}
+
+function applyFilters() {
+  const q = state.q.trim().toLowerCase();
+  FILTERED = ALL_ITEMS.filter(x => {
+    if (state.pool !== "all" && x.pool !== state.pool) return false;
+    if (state.cat !== "all" && x.category !== state.cat) return false;
+    if (q && !`${x.id} ${x.title} ${x.description} ${x.category} ${x.subcategory} ${x.provider}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  document.getElementById("stats").textContent = `${FILTERED.length} / ${ALL_ITEMS.length} oddities`;
+  if (VIEW === "gallery") renderGallery();
+  if (MAP_READY) updateMapData();
+}
+
+function cardHtml(x, idx) {
+  const split = state.showS2 && x.s2_preview;
+  return `
+    <article class="card" onclick="openModal(${idx})">
+      <div class="media ${split ? "split" : ""}">
+        ${split ? `
+          <div style="position:relative;height:100%">
+            <img loading="lazy" src="${esc(x.preview)}" alt="${esc(x.title)}" />
+            <span class="tag">${Math.round(x.extent_m)}m · ${x.gsd_m}m</span>
+          </div>
+          <div style="position:relative;height:100%">
+            <img loading="lazy" src="${esc(x.s2_preview)}" alt="Sentinel-2 context" />
+            <span class="tag right">S2 ${Math.round(x.s2_context_extent_m || 0)}m</span>
+          </div>
+        ` : `
+          <img loading="lazy" src="${esc(x.preview)}" alt="${esc(x.title)}" />
+          <span class="tag">${Math.round(x.extent_m)}m · ${x.gsd_m}m GSD</span>
+        `}
+      </div>
+      <div class="body">
+        <div class="badges">
+          <span class="badge"><span class="dot" style="background:${catColor(x.category)};margin-right:4px"></span>${esc(x.category)}</span>
+          <span class="badge pool">${esc(POOL_LABELS[x.pool] || x.pool)}</span>
+          <span class="badge lic">${esc(x.license.split(" / ")[0])}</span>
+        </div>
+        <div class="title">${esc(x.title)}</div>
+        <div class="desc">${esc(x.description)}</div>
+        <div class="meta-row">
+          <span>${esc(x.id)} · ${x.lat.toFixed(3)}, ${x.lon.toFixed(3)}</span>
+          <span onclick="event.stopPropagation()">
+            <a href="${mapsUrl(x.lat, x.lon)}" target="_blank">Maps</a>
+            <a href="${hfFileUrl(x.chip_path)}" target="_blank">GeoTIFF</a>
+          </span>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderGallery() {
+  const root = document.getElementById("gallery-wrap");
+  if (state.groupByCat && state.cat === "all") {
+    const groups = new Map();
+    FILTERED.forEach((x, idx) => {
+      if (!groups.has(x.category)) groups.set(x.category, []);
+      groups.get(x.category).push({ x, idx });
+    });
+    const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+    root.innerHTML = sorted.map(([cat, items]) => `
+      <section>
+        <div class="section-head">
+          <h2><span class="dot" style="background:${catColor(cat)};width:10px;height:10px"></span>${esc(cat)}</h2>
+          <span>${items.length} item${items.length === 1 ? "" : "s"}</span>
+        </div>
+        <div class="grid">${items.map(({ x, idx }) => cardHtml(x, idx)).join("")}</div>
+      </section>
+    `).join("");
+  } else {
+    root.innerHTML = `<div class="grid">${FILTERED.map((x, idx) => cardHtml(x, idx)).join("")}</div>`;
+  }
+}
+
+function initMap() {
+  if (MAP) {
+    MAP.resize();
+    updateMapData();
+    return;
+  }
+  MAP = new maplibregl.Map({
+    container: "map",
+    style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+    center: [-30, 28],
+    zoom: 1.8
+  });
+  MAP.addControl(new maplibregl.NavigationControl(), "top-right");
+  POPUP = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12 });
+
+  MAP.on("load", () => {
+    try { MAP.setProjection({ type: "globe" }); } catch (_) {}
+    MAP.addSource("oddities", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] }
+    });
+    MAP.addLayer({
+      id: "oddities-glow",
+      type: "circle",
+      source: "oddities",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 8, 8, 13],
+        "circle-color": ["get", "color"],
+        "circle-opacity": 0.25
+      }
+    });
+    MAP.addLayer({
+      id: "oddities-pts",
+      type: "circle",
+      source: "oddities",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4.5, 8, 7],
+        "circle-color": ["get", "color"],
+        "circle-stroke-color": "#0c0e11",
+        "circle-stroke-width": 1.3
+      }
+    });
+    MAP.on("mouseenter", "oddities-pts", e => {
+      MAP.getCanvas().style.cursor = "pointer";
+      const p = e.features[0].properties;
+      POPUP.setLngLat(e.features[0].geometry.coordinates).setHTML(`
+        <img class="pop-img" src="${esc(p.preview)}" />
+        <div class="pop-title">${esc(p.title)}</div>
+        <div class="pop-sub">${esc(p.category)} · ${esc(p.pool_label)}</div>
+      `).addTo(MAP);
+    });
+    MAP.on("mouseleave", "oddities-pts", () => {
+      MAP.getCanvas().style.cursor = "";
+      POPUP.remove();
+    });
+    MAP.on("click", "oddities-pts", e => {
+      const id = e.features[0].properties.id;
+      const idx = FILTERED.findIndex(x => x.id === id);
+      if (idx >= 0) openModal(idx);
+    });
+    MAP_READY = true;
+    updateMapData();
+  });
+}
+
+function updateMapData() {
+  if (!MAP_READY) return;
+  const src = MAP.getSource("oddities");
+  if (!src) return;
+  src.setData({
+    type: "FeatureCollection",
+    features: FILTERED.map(x => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [x.lon, x.lat] },
+      properties: {
+        id: x.id,
+        title: x.title,
+        category: x.category,
+        pool_label: POOL_LABELS[x.pool] || x.pool,
+        preview: x.preview,
+        color: catColor(x.category)
+      }
+    }))
+  });
+}
+
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    const old = btn.textContent;
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = old; }, 1200);
+  });
+}
+
+function openModal(idx) {
+  MODAL_IDX = idx;
+  const x = FILTERED[idx];
+  if (!x) return;
+  history.replaceState(null, "", `#${x.id}`);
+  const shareUrl = `${location.origin}${location.pathname}#${x.id}`;
+  document.getElementById("modal-card").innerHTML = `
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title">${esc(x.title)}</h2>
+        <div class="modal-sub">${esc(x.description)}</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" onclick="stepModal(-1)">← Prev</button>
+        <button class="btn" onclick="stepModal(1)">Next →</button>
+        <button class="btn" onclick="copyText('${esc(shareUrl)}', this)">Copy Link</button>
+        <button class="btn" onclick="copyText('${x.lat}, ${x.lon}', this)">Copy Coords</button>
+        <a class="btn primary" href="${hfFileUrl(x.chip_path)}" target="_blank">Download GeoTIFF</a>
+        ${x.s2_context_chip_path ? `<a class="btn" href="${hfFileUrl(x.s2_context_chip_path)}" target="_blank">S2 GeoTIFF</a>` : ""}
+        <button class="btn" onclick="closeModal()">Close</button>
+      </div>
+    </div>
+    <div class="modal-imgs">
+      <div class="panel">
+        <div class="panel-cap">${esc(x.provider)} · ${Math.round(x.extent_m)}m (${x.width}×${x.height} RGB uint8 @ ${x.gsd_m}m GSD · ${esc(x.date || "n/a")})</div>
+        <img src="${esc(x.preview)}" alt="${esc(x.title)}" />
+      </div>
+      ${x.s2_preview ? `
+      <div class="panel">
+        <div class="panel-cap">Accompanying Sentinel-2 L2A · ${Math.round(x.s2_context_extent_m || 0)}m (10m GSD · ${esc(x.s2_context_date || "n/a")})</div>
+        <img src="${esc(x.s2_preview)}" alt="Sentinel-2 context" />
+      </div>` : ""}
+    </div>
+    <div class="meta-grid">
+      <div><b>ID:</b> ${esc(x.id)}</div>
+      <div><b>Category:</b> ${esc(x.category)} / ${esc(x.subcategory)}</div>
+      <div><b>Coords:</b> <a style="color:var(--accent)" href="${mapsUrl(x.lat, x.lon)}" target="_blank">${x.lat}, ${x.lon}</a> · <a style="color:var(--accent)" href="${earthUrl(x.lat, x.lon)}" target="_blank">Google Earth</a></div>
+      <div><b>Sensor:</b> ${esc(x.sensor)}</div>
+      <div><b>License:</b> ${esc(x.license)}</div>
+      <div><b>Attribution:</b> ${esc(x.attribution)}</div>
+    </div>
+  `;
+  document.getElementById("modal").classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+  MODAL_IDX = -1;
+  history.replaceState(null, "", location.pathname + location.search);
+}
+function stepModal(delta) {
+  if (MODAL_IDX < 0 || !FILTERED.length) return;
+  openModal((MODAL_IDX + delta + FILTERED.length) % FILTERED.length);
+}
+
+document.getElementById("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+document.addEventListener("keydown", e => {
+  if (MODAL_IDX < 0) return;
+  if (e.key === "Escape") closeModal();
+  if (e.key === "ArrowLeft") stepModal(-1);
+  if (e.key === "ArrowRight") stepModal(1);
+});
+
+document.getElementById("f-q").oninput = e => { state.q = e.target.value; applyFilters(); };
+document.getElementById("f-pool").onchange = e => { state.pool = e.target.value; state.cat = "all"; renderCatBar(); applyFilters(); };
+document.getElementById("f-grp").onchange = e => { state.groupByCat = e.target.checked; renderGallery(); };
+document.getElementById("f-s2").onchange = e => { state.showS2 = e.target.checked; renderGallery(); };
+
+document.getElementById("btn-gallery").onclick = () => {
+  VIEW = "gallery";
+  document.getElementById("btn-gallery").classList.add("active");
+  document.getElementById("btn-map").classList.remove("active");
+  document.getElementById("gallery-wrap").style.display = "block";
+  document.getElementById("map-wrap").style.display = "none";
+  renderGallery();
+};
+document.getElementById("btn-map").onclick = () => {
+  VIEW = "map";
+  document.getElementById("btn-map").classList.add("active");
+  document.getElementById("btn-gallery").classList.remove("active");
+  document.getElementById("gallery-wrap").style.display = "none";
+  document.getElementById("map-wrap").style.display = "block";
+  initMap();
+};
+
+fetch("data.json")
+  .then(r => r.json())
+  .then(d => {
+    HF_REPO = d.hf_repo || HF_REPO;
+    ALL_ITEMS = d.items || [];
+    document.getElementById("hdr-count").textContent = ALL_ITEMS.length;
+    document.getElementById("hf-link").href = `https://huggingface.co/datasets/${HF_REPO}`;
+    const params = new URLSearchParams(location.search);
+    if (params.get("cat")) state.cat = params.get("cat");
+    renderCatBar();
+    applyFilters();
+    const hashId = location.hash.replace(/^#/, "");
+    if (hashId) {
+      const idx = FILTERED.findIndex(x => x.id === hashId);
+      if (idx >= 0) openModal(idx);
+    }
+  });
+</script>
+</body>
+</html>
