@@ -379,7 +379,7 @@
     <div class="brand">
       <h1>Earth Oddities</h1>
       <span class="subtitle">
-        <span id="hdr-count">474</span> curated open-licensed aerial &amp; satellite oddities ·
+        <span id="hdr-count">…</span> curated open-licensed aerial &amp; satellite oddities ·
         <a id="hf-link" href="https://huggingface.co/datasets/isaaccorley/earth-oddities" target="_blank">Hugging Face Dataset</a>
       </span>
     </div>
@@ -393,10 +393,10 @@
     <input type="search" id="f-q" placeholder="Search title, description, provider, id..." />
     <select id="f-pool">
       <option value="all">All imagery sources</option>
-      <option value="us_naip">US NAIP (359)</option>
-      <option value="s2_global">Global Sentinel-2 (78)</option>
-      <option value="intl_ortho">Intl STAC Orthos (26)</option>
-      <option value="oam">OpenAerialMap (11)</option>
+      <option value="us_naip">US imagery</option>
+      <option value="s2_global">Global Sentinel-2</option>
+      <option value="intl_ortho">Intl STAC Orthos</option>
+      <option value="oam">OpenAerialMap</option>
     </select>
     <label class="toggle">
       <input type="checkbox" id="f-grp" checked />
@@ -434,13 +434,14 @@ const CAT_COLORS = {
   maritime: "#4fa3e3"
 };
 const POOL_LABELS = {
-  us_naip: "US NAIP",
+  us_naip: "US imagery",
   s2_global: "Global S2",
   intl_ortho: "Intl Ortho",
   oam: "OAM"
 };
 
 let HF_REPO = "isaaccorley/earth-oddities";
+let HF_REVISION = "main";
 let ALL_ITEMS = [];
 let FILTERED = [];
 let VIEW = "gallery";
@@ -469,7 +470,7 @@ function earthUrl(lat, lon) {
   return `https://earth.google.com/web/@${lat},${lon},600a,1200d,35y,0h,0t,0r`;
 }
 function hfFileUrl(relPath) {
-  return `https://huggingface.co/datasets/${HF_REPO}/resolve/main/${relPath}`;
+  return `https://huggingface.co/datasets/${HF_REPO}/resolve/${HF_REVISION}/${relPath}`;
 }
 function catColor(cat) {
   return CAT_COLORS[cat] || "#d9824b";
@@ -626,6 +627,7 @@ function initMap() {
       POPUP.setLngLat(e.features[0].geometry.coordinates).setHTML(`
         <img class="pop-img" src="${esc(p.preview)}" />
         <div class="pop-title">${esc(p.title)}</div>
+        <div class="pop-sub">${esc(p.description)}</div>
         <div class="pop-sub">${esc(p.category)} · ${esc(p.pool_label)}</div>
       `).addTo(MAP);
     });
@@ -655,6 +657,7 @@ function updateMapData() {
       properties: {
         id: x.id,
         title: x.title,
+        description: x.description,
         category: x.category,
         pool_label: POOL_LABELS[x.pool] || x.pool,
         preview: x.preview,
@@ -757,11 +760,23 @@ document.getElementById("btn-map").onclick = () => {
   initMap();
 };
 
-fetch("data.json")
+fetch("data.json", { cache: "no-cache" })
   .then(r => r.json())
   .then(d => {
     HF_REPO = d.hf_repo || HF_REPO;
+    HF_REVISION = d.hf_revision || "main";
     ALL_ITEMS = d.items || [];
+    if (d.hf_revision) {
+      for (const item of ALL_ITEMS) {
+        item.preview += `?ref=${d.hf_revision}`;
+        if (item.s2_preview) item.s2_preview += `?ref=${d.hf_revision}`;
+      }
+    }
+    for (const option of document.querySelectorAll("#f-pool option")) {
+      if (option.value === "all") continue;
+      const count = ALL_ITEMS.filter(x => x.pool === option.value).length;
+      option.textContent += ` (${count})`;
+    }
     document.getElementById("hdr-count").textContent = ALL_ITEMS.length;
     document.getElementById("hf-link").href = `https://huggingface.co/datasets/${HF_REPO}`;
     const params = new URLSearchParams(location.search);

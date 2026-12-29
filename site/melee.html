@@ -107,7 +107,7 @@
     right: 36px;
     bottom: 24px;
     width: min(390px, calc(100vw - 170px));
-    height: 112px;
+    min-height: 112px;
     z-index: 20;
     background: rgba(11, 10, 22, 0.74);
     border: 2px solid #d46e1a;
@@ -181,6 +181,13 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     line-height: 1.25;
+  }
+  .mon-description {
+    font-size: 12px;
+    line-height: 1.3;
+    color: #ead4bb;
+    max-height: 6.5em;
+    overflow-y: auto;
   }
   .mon-meta {
     font-family: ui-monospace, "Courier New", monospace;
@@ -358,7 +365,7 @@
 
 <div class="led-bar">
   <span class="led-tag">EARTH ODDITIES</span>
-  <span class="led-num" id="hud-hits">HIT 000 / 474</span>
+  <span class="led-num" id="hud-hits">HIT 000 / …</span>
   <span class="led-num" id="hud-speed">SPD 1.00x</span>
 </div>
 
@@ -372,7 +379,7 @@
 
 <div class="prompt-hint" id="prompt-hint">
   <div class="prompt-hint-title">Earth Oddities</div>
-  <div class="prompt-hint-sub">474 Curated Satellite &amp; Aerial Finds · Inspired by Super Smash Bros. Melee · Click / Space to Tag · Scroll for Speed</div>
+  <div class="prompt-hint-sub"><span class="site-count"></span> Curated Satellite &amp; Aerial Finds · Inspired by Super Smash Bros. Melee · Click / Space to Tag · Scroll for Speed</div>
 </div>
 
 <div class="bezel-credit">Inspired by Super Smash Bros. Melee Credits</div>
@@ -380,13 +387,14 @@
 <div class="monitor" id="monitor">
   <div class="monitor-empty" id="mon-empty">
     <div class="mon-intro-title">Earth Oddities Dataset</div>
-    <div class="mon-intro-sub">474 unusual features seen from above.<br/>Shoot any target to highlight &amp; inspect it here.</div>
+    <div class="mon-intro-sub"><span class="site-count"></span> unusual features seen from above.<br/>Shoot any target to highlight &amp; inspect it here.</div>
   </div>
   <div class="monitor-content" id="mon-content">
     <img id="mon-img" src="" alt="" />
     <div class="mon-info">
       <div class="mon-cat" id="mon-cat"></div>
       <div class="mon-title" id="mon-title"></div>
+      <div class="mon-description" id="mon-description"></div>
       <div class="mon-meta">
         <span id="mon-coords"></span>
         <a id="mon-link" href="./" target="_blank">INSPECT ↗</a>
@@ -945,7 +953,7 @@ function updateSpeedHud() {
 }
 
 function updateHud() {
-  const tot = DECK.length || ALL_ITEMS.length || 474;
+  const tot = DECK.length || ALL_ITEMS.length;
   document.getElementById("hud-hits").textContent = `HIT ${String(hits).padStart(3, "0")} / ${tot}`;
   updateSpeedHud();
 }
@@ -956,6 +964,10 @@ function updateMonitor(item) {
   document.getElementById("mon-img").src = item.preview;
   document.getElementById("mon-cat").textContent = `${item.category.replace(/_/g, " ")} · ${item.id}`;
   document.getElementById("mon-title").textContent = item.title;
+  document.getElementById("mon-img").alt = item.title;
+  const description = document.getElementById("mon-description");
+  description.textContent = item.description;
+  description.scrollTop = 0;
   document.getElementById("mon-coords").textContent = `${item.lat.toFixed(3)}, ${item.lon.toFixed(3)}`;
   document.getElementById("mon-link").href = `./#${item.id}`;
 }
@@ -1432,10 +1444,19 @@ document.getElementById("btn-sfx").onclick = e => {
   e.target.textContent = sfxOn ? "SFX ON" : "SFX OFF";
 };
 
-fetch("data.json")
+fetch("data.json", { cache: "no-cache" })
   .then(r => r.json())
   .then(d => {
     ALL_ITEMS = d.items || [];
+    if (d.hf_revision) {
+      for (const item of ALL_ITEMS) {
+        item.preview += `?ref=${d.hf_revision}`;
+        if (item.s2_preview) item.s2_preview += `?ref=${d.hf_revision}`;
+      }
+    }
+    for (const label of document.querySelectorAll(".site-count")) {
+      label.textContent = ALL_ITEMS.length;
+    }
     startRun();
   });
 
